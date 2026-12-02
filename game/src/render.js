@@ -42,6 +42,15 @@ export function createRenderer(canvas) {
     const g = ctx.createLinearGradient(0, 0, 0, FIELD.height);
     g.addColorStop(0, PALETTE.abyssTop); g.addColorStop(1, PALETTE.abyssBottom);
     ctx.fillStyle = g; ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    // The great moon-bloom the garden grows toward: a soft halo high on the right.
+    const moon = ctx.createRadialGradient(1052, 138, 8, 1052, 138, 120);
+    moon.addColorStop(0, 'rgba(255, 215, 242, 0.85)');
+    moon.addColorStop(0.35, 'rgba(255, 160, 220, 0.35)');
+    moon.addColorStop(1, 'rgba(255, 160, 220, 0)');
+    ctx.fillStyle = moon;
+    ctx.beginPath(); ctx.arc(1052, 138, 120, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 235, 250, 0.9)';
+    ctx.beginPath(); ctx.arc(1052, 138, 34, 0, Math.PI * 2); ctx.fill();
     // Drifting light-motes (the star field) and slow petals, both deterministic per index.
     for (let i = 0; i < state.stars.length; i += 1) {
       const s = state.stars[i];
@@ -112,6 +121,39 @@ export function createRenderer(canvas) {
       ctx.fillStyle = c;
       path([[0, e.radius + 6], [e.radius - 3, -e.radius], [0, -e.radius + 5], [-e.radius + 3, -e.radius]]); ctx.fill();
       ctx.fillStyle = '#5d2c00'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (e.kind === 'lancer') {
+      if (e.mode === 'aim') { // the telegraph: a thin warning line to the warden, flashing
+        const p = state.player;
+        ctx.save();
+        ctx.globalAlpha = 0.35 + 0.3 * Math.sin(state.elapsed * 34);
+        ctx.strokeStyle = '#ffee58'; ctx.lineWidth = 2; ctx.setLineDash([8, 7]);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(p.x - e.x, p.y - e.y); ctx.stroke();
+        ctx.restore();
+      }
+      const aiming = e.mode === 'dash'
+        ? Math.atan2(e.dashVy, e.dashVx) + Math.PI / 2
+        : Math.PI + Math.sin(e.age * 2 + e.phase) * 0.2;
+      ctx.rotate(aiming);
+      ctx.fillStyle = e.mode === 'aim' && Math.floor(state.elapsed * 12) % 2 === 0 ? '#ffffff' : c;
+      path([[0, e.radius + 9], [6, -2], [e.radius - 4, -e.radius + 2], [0, -6], [-e.radius + 4, -e.radius + 2], [-6, -2]]); ctx.fill();
+      ctx.fillStyle = '#5d4a00'; ctx.beginPath(); ctx.arc(0, 0, 3.5, 0, Math.PI * 2); ctx.fill();
+    } else if (e.kind === 'elder') {
+      // A vast layered bloom with a health arc; drawn unrotated so the arc stays readable.
+      for (let ring = 0; ring < 2; ring += 1) {
+        ctx.save(); ctx.rotate(e.age * (ring === 0 ? 0.35 : -0.55) + ring * 0.4);
+        ctx.fillStyle = ring === 0 ? c : '#ff8fb8';
+        for (let i = 0; i < 8; i += 1) {
+          ctx.save(); ctx.rotate((i / 8) * Math.PI * 2);
+          ctx.beginPath(); ctx.ellipse(0, -e.radius + 8 + ring * 10, 13 - ring * 3, 24 - ring * 5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+      ctx.fillStyle = '#4a0e26'; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffe082'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4a0e26'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, 0, e.radius + 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (e.hp / e.maxHp)); ctx.stroke();
     } else if (e.kind === 'weaver') {
       ctx.rotate(Math.sin(e.age * 2 + e.phase) * 0.3);
       ctx.fillStyle = c;
@@ -157,6 +199,23 @@ export function createRenderer(canvas) {
       ctx.restore();
     }
     for (const e of state.enemies) drawEnemy(e, state);
+    // Spawn warnings: a blinking marker on the top edge where something is about to fall.
+    for (const e of state.enemies) {
+      if (e.y >= -2) continue;
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(state.elapsed * 10 + e.phase);
+      ctx.fillStyle = ENEMY[e.kind].colour;
+      path([[e.x, 66], [e.x - 8, 56], [e.x + 8, 56]]); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Floating score popups.
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const pp of state.popups) {
+      ctx.globalAlpha = Math.min(1, pp.life * 1.6);
+      ctx.font = `bold ${pp.size}px ${FONT}`;
+      ctx.fillStyle = pp.colour;
+      ctx.fillText(pp.text, pp.x, pp.y);
+    }
+    ctx.globalAlpha = 1;
     ctx.fillStyle = PALETTE.bullet;
     for (const b of state.bullets) { ctx.beginPath(); ctx.ellipse(b.x, b.y, 3.5, 9, 0, 0, Math.PI * 2); ctx.fill(); }
     for (const b of state.enemyBullets) {
@@ -221,7 +280,14 @@ export function createRenderer(canvas) {
     if (state.waveBanner > 0 && state.wave > 0) {
       ctx.globalAlpha = Math.min(1, state.waveBanner);
       ctx.fillStyle = PALETTE.text; ctx.font = `bold 54px ${FONT}`; ctx.textAlign = 'center';
-      ctx.fillText(`WAVE ${state.wave}`, FIELD.width / 2, 150);
+      if (state.wave % 5 === 0) {
+        ctx.fillStyle = '#ff4081';
+        ctx.fillText('THE ELDER AWAKENS', FIELD.width / 2, 150);
+        ctx.font = `bold 24px ${FONT}`; ctx.fillStyle = PALETTE.text;
+        ctx.fillText(`WAVE ${state.wave}`, FIELD.width / 2, 192);
+      } else {
+        ctx.fillText(`WAVE ${state.wave}`, FIELD.width / 2, 150);
+      }
       ctx.globalAlpha = 1;
     }
   }
@@ -248,7 +314,7 @@ export function createRenderer(canvas) {
         ['Guard the last garden at the bottom of the abyss.', `26px ${FONT}`, PALETTE.text, 282],
         ['Steer: WASD / Arrows / Mouse      Fire: hold SPACE or Mouse', `22px ${FONT}`, PALETTE.petal, 356],
         ['Graze danger to fill BLOOM, then press X for a Bloom Burst', `22px ${FONT}`, PALETTE.petal, 390],
-        ['Catch falling glyphs: R rapid · S spread · O shield · + life', `22px ${FONT}`, PALETTE.muted, 424],
+        ['Point-blank kills pay DOUBLE — and every 5th wave, an Elder wakes', `22px ${FONT}`, PALETTE.muted, 424],
         ['PRESS ENTER OR CLICK TO PLAY', `bold 30px ${FONT}`, '#ffffff', 492],
         [`BEST ${best}`, `bold 20px ${FONT}`, PALETTE.muted, 540],
       ]);

@@ -27,9 +27,17 @@ export const COMBO = { window: 2.2, maxMultiplier: 8 };
 export const ENEMY = {
   mote:   { radius: 16, hp: 1, speed: 92,  score: 50,  colour: '#b388ff' },
   dart:   { radius: 14, hp: 1, speed: 235, score: 80,  colour: '#ffab40' },
+  lancer: { radius: 15, hp: 2, speed: 64,  score: 120, colour: '#ffee58' },
   weaver: { radius: 19, hp: 3, speed: 74,  score: 150, colour: '#4fe3c1' },
   bulwark:{ radius: 36, hp: 9, speed: 42,  score: 400, colour: '#ff5c8a' },
+  elder:  { radius: 58, hp: 42, speed: 26, score: 2500, colour: '#ff4081' },
 };
+
+/** Killing at point blank pays double: the scoring system rewards flying into danger. */
+export const CLOSE_BONUS = { range: 195, factor: 2 };
+
+/** Every fifth wave an Elder Bloom-eater arrives instead of a normal formation. */
+export const BOSS_EVERY = 5;
 
 export const POWER = {
   fallSpeed: 120,

@@ -6,13 +6,18 @@
 
 **Void Bloom** is an original arcade shooter: you are the petal warden guarding the
 last garden at the bottom of the abyss. Hollow Motes drift down in sine rivers, Darts
-dive at your hull, Weavers shoot back, and great Bulwarks split into Motes when they
-fall. One rule learned in ten seconds — shoot what falls, catch what glitters — and a
-hundred waves to master: kills chain a combo multiplier up to ×8, grazing bullets and
-hulls fills the Bloom meter, and a full meter can be spent on a screen-clearing Bloom
-Burst (X). Fallen enemies drop Dew and power glyphs (R rapid, S spread, O shield,
-+ life). Score at the top, wave in the middle, lives as hearts in the corner, and a
-game-over screen with your final score; restart is instant.
+dive at your hull, Lancers pause, telegraph a dashed warning line and dash, Weavers
+shoot back, great Bulwarks split into Motes when they fall — and every fifth wave an
+Elder Bloom-eater wakes, filling the sky with rings of spores. One rule learned in
+ten seconds — shoot what falls, catch what glitters — and a hundred waves to master:
+kills chain a combo multiplier up to ×8, point-blank kills pay double, grazing
+bullets and hulls fills the Bloom meter, and a full meter can be spent on a
+screen-clearing Bloom Burst (X). Fallen enemies drop Dew (which leans toward a
+nearby warden) and power glyphs (R rapid, S spread, O shield, + life). Floating
+score popups, hit-stop on heavy kills, spawn warnings and a moon-bloom sky keep
+every death readable and every risk worth taking. Score at the top, wave in the
+middle, lives as hearts in the corner, and a game-over screen with your final
+score; restart is instant.
 
 The game is plain static files under `game/` (no build step, no network): a fixed-step
 simulation (`world.js`), a canvas renderer (`render.js`), synthesised WebAudio sound

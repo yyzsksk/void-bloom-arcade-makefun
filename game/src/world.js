@@ -3,7 +3,7 @@
 // in wave formations. Kills chain a combo multiplier, grazing danger fills the Bloom
 // meter, and a full meter can be spent on a Bloom Burst that clears the screen. Fallen
 // enemies drop Dew (score) and, sometimes, a power glyph: Rapid, Spread, Shield or Life.
-import { BLOOM, COMBO, ENEMY, FIELD, LIVES, PLAYER, POWER } from './config.js';
+import { BLOOM, BOSS_EVERY, CLOSE_BONUS, COMBO, ENEMY, FIELD, LIVES, PLAYER, POWER } from './config.js';
 
 export const EVENT_KILL = 1;
 export const EVENT_PLAYER_HIT = 2;
@@ -16,15 +16,23 @@ export const EVENT_SHOOT = 128;
 
 export const KIND_MOTE = 'mote';
 export const KIND_DART = 'dart';
+export const KIND_LANCER = 'lancer';
 export const KIND_WEAVER = 'weaver';
 export const KIND_BULWARK = 'bulwark';
+export const KIND_ELDER = 'elder';
 
 const POWER_KINDS = ['rapid', 'spread', 'shield', 'rapid', 'spread', 'life'];
 
 /** The formation a wave is built from, cycling so every few waves feel different. */
 function formationFor(wave, random) {
-  const budget = 6 + wave * 3;
   const list = [];
+  if (wave % BOSS_EVERY === 0) { // the Elder arrives with a small honour guard
+    list.push({ kind: KIND_ELDER, x: FIELD.width / 2, delay: 0.6 });
+    for (let i = 0; i < 4; i += 1) list.push({ kind: KIND_MOTE, x: 160 + i * 300, delay: 2.5 + i * 1.4 });
+    if (wave >= 10) list.push({ kind: KIND_WEAVER, x: 300, delay: 6 }, { kind: KIND_WEAVER, x: FIELD.width - 300, delay: 8 });
+    return list;
+  }
+  const budget = 6 + wave * 3;
   const style = wave % 4;
   let spent = 0;
   const add = (kind, x, delay) => { list.push({ kind, x, delay }); spent += 1; };
@@ -43,6 +51,10 @@ function formationFor(wave, random) {
     for (let i = 0; i < 9 + wave; i += 1) add(i % 5 === 4 ? KIND_WEAVER : KIND_MOTE, 100 + random() * (FIELD.width - 200), i * 0.42);
   }
   while (spent < budget) { add(KIND_MOTE, 80 + random() * (FIELD.width - 160), 2 + random() * 4); spent += 1; }
+  if (wave >= 3) { // lancers join from wave 3: they pause, telegraph, then dash
+    const n = Math.min(4, 1 + Math.floor(wave / 2));
+    for (let i = 0; i < n; i += 1) list.push({ kind: KIND_LANCER, x: 120 + random() * (FIELD.width - 240), delay: 1.2 + i * 1.7 });
+  }
   return list;
 }
 
@@ -60,6 +72,8 @@ export function createWorld(random) {
     shake: 0,
     flash: 0,
     burstFlash: 0,
+    hitStop: 0,
+    popups: [],
     over: false,
     waveBanner: 0,
     intermission: 1.2,
@@ -89,6 +103,7 @@ export function createWorld(random) {
     state.elapsed = 0; state.score = 0; state.dew = 0; state.lives = LIVES;
     state.wave = 0; state.combo = 0; state.multiplier = 1; state.comboTimer = 0;
     state.bloom = 0; state.shake = 0; state.flash = 0; state.burstFlash = 0;
+    state.hitStop = 0; state.popups = [];
     state.over = false; state.waveBanner = 0; state.intermission = 1.2;
     state.spawnQueue = []; state.enemies = []; state.bullets = []; state.enemyBullets = [];
     state.particles = []; state.powers = []; state.dews = [];
@@ -119,6 +134,8 @@ export function createWorld(random) {
       enemy.vx = (dx / len) * enemy.speed * 0.55;
       enemy.speed = enemy.speed * 0.8;
     }
+    if (spec.kind === KIND_LANCER) { enemy.mode = 'drift'; enemy.modeTimer = 1.15; enemy.dashVx = 0; enemy.dashVy = 0; }
+    if (spec.kind === KIND_ELDER) { enemy.mode = 'descend'; enemy.radialTimer = 2.4; enemy.aimTimer = 1.2; }
     state.enemies.push(enemy);
   }
 
@@ -130,16 +147,36 @@ export function createWorld(random) {
     }
   }
 
+  function popup(x, y, text, colour, size) {
+    state.popups.push({ x, y, text, colour, size: size || 17, life: 0.9 });
+    if (state.popups.length > 24) state.popups.shift();
+  }
+
   function killEnemy(enemy, events) {
     enemy.dead = true;
     state.combo += 1;
     state.comboTimer = COMBO.window;
     state.multiplier = Math.min(COMBO.maxMultiplier, 1 + Math.floor(state.combo / 4));
     const base = ENEMY[enemy.kind];
-    state.score += base.score * state.multiplier;
+    let gained = base.score * state.multiplier;
+    // Point blank pays double: risk is the fastest way to a big score.
+    const p = state.player;
+    if (p && Math.hypot(enemy.x - p.x, enemy.y - p.y) < CLOSE_BONUS.range) {
+      gained *= CLOSE_BONUS.factor;
+      popup(enemy.x, enemy.y - 24, 'CLOSE!', '#ffee58', 16);
+    }
+    state.score += gained;
+    popup(enemy.x, enemy.y, `+${gained}`, base.colour, enemy.kind === KIND_ELDER ? 30 : 17);
     state.bloom = Math.min(BLOOM.max, state.bloom + BLOOM.killGain);
-    burstParticles(enemy.x, enemy.y, base.colour, enemy.kind === KIND_BULWARK ? 30 : 12, 260);
+    burstParticles(enemy.x, enemy.y, base.colour, enemy.kind === KIND_BULWARK || enemy.kind === KIND_ELDER ? 34 : 12, 260);
     state.dews.push({ x: enemy.x, y: enemy.y, vy: 130, value: 5 * state.multiplier, life: 2.6 });
+    if (enemy.kind === KIND_BULWARK) state.hitStop = Math.max(state.hitStop, 0.05);
+    if (enemy.kind === KIND_ELDER) {
+      state.hitStop = Math.max(state.hitStop, 0.14);
+      state.shake = Math.max(state.shake, 16);
+      for (let i = 0; i < 5; i += 1) state.dews.push({ x: enemy.x - 50 + i * 25, y: enemy.y, vy: 110 + i * 14, value: 10 * state.multiplier, life: 3.2 });
+      state.powers.push({ x: enemy.x, y: enemy.y, kind: 'shield', radius: POWER.radius });
+    }
     if (enemy.kind === KIND_BULWARK) {
       state.shake = Math.max(state.shake, 9);
       for (let i = 0; i < 3; i += 1) {
@@ -248,6 +285,40 @@ export function createWorld(random) {
       e.age += dt;
       if (e.kind === KIND_MOTE) { e.y += e.speed * dt; e.x += Math.sin(e.age * 2.1 + e.phase) * 44 * dt; }
       else if (e.kind === KIND_DART) { e.y += e.speed * dt; e.x += e.vx * dt; }
+      else if (e.kind === KIND_LANCER) {
+        e.modeTimer -= dt;
+        if (e.mode === 'drift') {
+          e.y += e.speed * dt; e.x += Math.sin(e.age * 1.8 + e.phase) * 30 * dt;
+          if (e.modeTimer <= 0) { e.mode = 'aim'; e.modeTimer = 0.45; }
+        } else if (e.mode === 'aim') {
+          // Telegraph: hold still and flash; the dash goes where the warden is at its end.
+          if (e.modeTimer <= 0) {
+            const dx = p.x - e.x; const dy = p.y - e.y; const l = Math.max(1, Math.hypot(dx, dy));
+            e.dashVx = (dx / l) * 540; e.dashVy = (dy / l) * 540;
+            e.mode = 'dash';
+          }
+        } else { e.x += e.dashVx * dt; e.y += e.dashVy * dt; }
+      }
+      else if (e.kind === KIND_ELDER) {
+        if (e.mode === 'descend') { e.y += e.speed * dt; if (e.y >= 148) e.mode = 'hover'; }
+        else { e.x = FIELD.width / 2 + Math.sin(e.age * 0.45 + e.phase) * 190; }
+        e.radialTimer -= dt; e.aimTimer -= dt;
+        if (!harmless && e.y > 40) {
+          if (e.radialTimer <= 0) { // a ring of spores: readable, dodgeable through its gaps in motion
+            e.radialTimer = 2.3;
+            const off = random() * Math.PI;
+            for (let i = 0; i < 10; i += 1) {
+              const a = off + (i / 10) * Math.PI * 2;
+              state.enemyBullets.push({ x: e.x + Math.cos(a) * 40, y: e.y + Math.sin(a) * 40, vx: Math.cos(a) * 168, vy: Math.sin(a) * 168, radius: 6 });
+            }
+          }
+          if (e.aimTimer <= 0) {
+            e.aimTimer = 1.15;
+            const dx = p.x - e.x; const dy = p.y - e.y; const l = Math.max(1, Math.hypot(dx, dy));
+            state.enemyBullets.push({ x: e.x, y: e.y + 30, vx: (dx / l) * 300, vy: (dy / l) * 300, radius: 6 });
+          }
+        }
+      }
       else if (e.kind === KIND_WEAVER) {
         e.y += e.speed * dt; e.x += Math.sin(e.age * 1.3 + e.phase) * 120 * dt;
         e.fireTimer -= dt;
@@ -320,11 +391,19 @@ export function createWorld(random) {
     }
     for (const d of state.dews) {
       d.y += d.vy * dt; d.life -= dt;
+      if (!state.over && Math.hypot(d.x - p.x, d.y - p.y) < 130) { // dew leans toward a nearby warden
+        const dx = p.x - d.x; const dy = p.y - d.y; const l = Math.max(1, Math.hypot(dx, dy));
+        d.x += (dx / l) * 250 * dt; d.y += (dy / l) * 250 * dt;
+      }
       if (!harmless && !state.over && Math.hypot(d.x - p.x, d.y - p.y) < p.radius + 16) {
         d.life = 0; state.score += d.value; state.dew += 1;
       }
       if (d.life <= 0 || d.y > FIELD.height + 16) d.dead = true;
     }
+
+    // Score popups float up and fade.
+    for (const pp of state.popups) { pp.y -= 44 * dt; pp.life -= dt; if (pp.life <= 0) pp.dead = true; }
+    state.popups = state.popups.filter((pp) => !pp.dead);
 
     // Particles and the drifting petal-star field.
     for (const pt of state.particles) {

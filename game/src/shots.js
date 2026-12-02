@@ -27,6 +27,8 @@ function huntPilot(state) {
   }
   for (const e of state.enemies) {
     if (e.y > p.y - 130 && e.y < p.y && Math.abs(e.x - p.x) < 52) x = e.x < p.x ? 1 : -1;
+    if (e.kind === 'lancer' && e.mode === 'aim') x = e.x < p.x ? 1 : -1; // sidestep a telegraphed dash
+    if (e.kind === 'lancer' && e.mode === 'dash' && Math.abs(e.x - p.x) < 60 && Math.abs(e.y - p.y) < 170) x = e.x < p.x ? 1 : -1;
   }
   // Drift back toward the middle band vertically; stay low.
   const y = p.y < FIELD.height - 130 ? 1 : p.y > FIELD.height - 80 ? -1 : 0;

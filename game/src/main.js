@@ -124,9 +124,16 @@ function runGame() {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    accumulator += Math.min((now - last) / 1000, MAX_FRAME);
+    const frameSeconds = Math.min((now - last) / 1000, MAX_FRAME);
+    accumulator += frameSeconds;
     last = now;
     const actions = handleActions();
+    if (world.state.hitStop > 0) { // a heavy kill freezes the garden for a breath
+      world.state.hitStop -= frameSeconds;
+      accumulator = 0;
+      renderer.draw(world.state, screen, best);
+      return;
+    }
     if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
       let guard = 0;
       while (accumulator >= STEP && guard < 16) {
